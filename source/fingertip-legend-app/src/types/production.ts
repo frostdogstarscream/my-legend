@@ -19,7 +19,7 @@ export interface StoryOperationSource {
 export interface IndependentRequest {
   idempotency_key: string
   work_id?: string
-  source: { kind: 'creative'; title: string; idea: string; genre: string; character_ids: string[]; target_duration_seconds: number | null }
+  source: { kind: 'creative'; title: string; idea: string; genre: string; story_mode?: 'viral_drama' | 'general' | 'mystery' | 'serialized'; style?: string; character_ids: string[]; target_duration_seconds: number | null }
     | { kind: 'delivery'; source_version_id: string; delivery: ProductionArtifact; manifest: ProductionArtifact }
     | StoryOperationSource
     | {kind:'saved_performance';source_job_id:string;source_version_id:string;preview:ProductionArtifact;parent_job_id:string|null;inputs:ProductionArtifact[]}
@@ -44,6 +44,7 @@ export interface IndependentJob {
 }
 export interface ProductionCapabilities {
   h5_flow?:{configured:boolean;services:Record<string,boolean>;max_stage_roles:number;catalog_sha256:string|null}
+  creation_suggestions?:{configured:boolean;max_calls:number;modes:string[];durations:number[]}
   h5_directing?: {configured:boolean;mode:string;user_confirmation:string;max_model_calls:number;tts_calls:number;preview_version:string}
   h5_delivery?: {configured:boolean;mode:'saved_performance_import';preview_versions:string[]}
   outputs: OutputKind[]; modes: ('automatic' | 'reviewed')[]; target_duration_seconds: number[]

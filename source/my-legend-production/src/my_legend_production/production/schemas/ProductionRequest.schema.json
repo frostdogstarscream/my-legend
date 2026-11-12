@@ -181,6 +181,23 @@
           "title": "Genre",
           "type": "string"
         },
+        "story_mode": {
+          "default": "general",
+          "enum": [
+            "viral_drama",
+            "general",
+            "mystery",
+            "serialized"
+          ],
+          "title": "Story Mode",
+          "type": "string"
+        },
+        "style": {
+          "default": "",
+          "maxLength": 80,
+          "title": "Style",
+          "type": "string"
+        },
         "character_ids": {
           "items": {
             "type": "string"
@@ -206,7 +223,7 @@
               "type": "null"
             }
           ],
-          "default": 90,
+          "default": 120,
           "title": "Target Duration Seconds"
         }
       },

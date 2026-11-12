@@ -2,7 +2,7 @@ export interface PerformanceTracks {dialogue_enabled?:boolean;dialogue_track?:im
 import { config } from '../config'
 import {lifePresentation} from './life-presentation'
 import type {ProductionFlow,FlowInput} from '../types/flow'
-import type {CreationDraft,CreationPayload,WorkSummary} from '../types/works'
+import type {CreationDraft,CreationPayload,CreationSuggestion,WorkSummary} from '../types/works'
 import {redirectToLogin} from '../utils/login-return'
 import { clearSession, getToken } from '../stores/session'
 import type { Character, CreateStoryInput, GenerationTask, HomeSummary, LoginInput, LoginResult, Product, Story, ProductionOptions, ProductionContext, ProductionTask } from '../types/domain'
@@ -31,6 +31,7 @@ export const api = {
   work:(id:string):Promise<WorkSummary>=>request(`/works/${encodeURIComponent(id)}`),
   creationDraft:(id:string):Promise<CreationDraft>=>request(`/creation-drafts/${encodeURIComponent(id)}`),
   createCreationDraft:(body:CreationPayload&{idempotency_key:string;legacy_story_id?:string}):Promise<CreationDraft>=>request('/creation-drafts','POST',{...body}),
+  creationSuggestion:(body:{idea:string;genre:string;story_mode?:"viral_drama"|"serialized";style?:string;target_duration_seconds?:number;character_names:string[]}):Promise<CreationSuggestion>=>request('/creation-suggestions','POST',{...body}),
   updateCreationDraft:(id:string,body:CreationPayload&{expected_revision:number}):Promise<CreationDraft>=>request(`/creation-drafts/${encodeURIComponent(id)}`,'POST',{...body}),
   createFlow:(input:FlowInput):Promise<ProductionFlow>=>request('/production-flows','POST',{...input}),
   flow:(id:string):Promise<ProductionFlow>=>request(`/production-flows/${encodeURIComponent(id)}`),

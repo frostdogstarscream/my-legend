@@ -6,6 +6,7 @@ from pydantic import Field
 from psycopg.types.json import Jsonb
 from fastapi import Request, Query
 from .contracts import Contract, CreativeSource, ArtifactRef, fingerprint
+from .creation_suggest import SuggestionRequest
 from .flows import FlowCasting
 from .repository import ProductionError
 from .playback import playback_view
@@ -198,6 +199,10 @@ class CreationService:
 
 def register_creation_routes(router,flows,owner,translate,legacy=None):
     service=CreationService(flows,legacy)
+    @router.post('/creation-suggestions')
+    def suggestion(body:SuggestionRequest):
+        from .creation_suggest import model_from_environment,suggest
+        return translate(lambda:suggest(body,model_from_environment()))
     @router.post('/creation-drafts',status_code=201)
     def create(body:DraftCreate,request:Request):return translate(lambda:service.create(owner(request),body))
     @router.get('/creation-drafts')

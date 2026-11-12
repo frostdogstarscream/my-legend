@@ -12,13 +12,20 @@ class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
+StoryMode = Literal["viral_drama", "general", "mystery", "serialized"]
+
+
 class CreativeSource(Contract):
     kind: Literal["creative"] = "creative"
     title: str = Field(default='', max_length=80)
     idea: str = Field(min_length=1, max_length=8000)
     genre: str = Field(min_length=1, max_length=80)
+    # Legacy callers omitted this field and received "general"; the app always
+    # sends an explicit mode. Series continuity is a mode, not a longer job.
+    story_mode: StoryMode = "general"
+    style: str = Field(default='', max_length=80)
     character_ids: list[str] = Field(min_length=1, max_length=6)
-    target_duration_seconds: Literal[90, 120, 150, 180, 300] | None = 90
+    target_duration_seconds: Literal[90, 120, 150, 180, 300] | None = 120
 
 
 class ArtifactRef(Contract):

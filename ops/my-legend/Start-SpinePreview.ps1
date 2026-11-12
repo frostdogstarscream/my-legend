@@ -1,6 +1,7 @@
 param([switch]$QuietEntry)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/Startup.Common.ps1"
+. "$PSScriptRoot/StoryModel.Common.ps1"
 $taskRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $taskRuntime = Join-Path $taskRoot 'runtime/my-legend-story'
 $taskLog = Join-Path $taskRuntime 'logs'
@@ -35,6 +36,20 @@ if (-not (Assert-LegendListener 8895 'my_legend_production.story_api' $taskPytho
         MY_LEGEND_WORKFLOW_PATHS = Join-Path $taskRoot 'runtime/my-legend-production/workflows.json'
         PGPASSWORD = $taskSecrets.db_password
         PYTHONUTF8 = '1'
+    }
+    # The suggestion endpoint reuses the story model profile. Without a readable
+    # profile the capability is simply reported as unavailable; no job is created.
+    $taskModelDirectory = Get-StoryModelDirectory
+    $taskModelProfile = $null
+    try { $taskModelProfile = Read-StoryModelProfile $taskModelDirectory } catch { $taskModelProfile = $null }
+    if ($taskModelProfile) {
+        try {
+            $taskInfo['MY_LEGEND_SUGGEST_MODEL_BASE_URL'] = $taskModelProfile.base_url
+            $taskInfo['MY_LEGEND_SUGGEST_MODEL_ID'] = $taskModelProfile.model
+            $taskInfo['MY_LEGEND_SUGGEST_MODEL_KEY'] = Read-StoryModelSecret $taskModelDirectory $taskModelProfile
+        } catch {
+            Write-Warning 'Creation suggestions are disabled: the story model credential could not be read.'
+        }
     }
     try {
         $taskChild = Start-LegendProcess -FilePath $taskPython -Arguments '-m my_legend_production.story_api' -WorkingDirectory $taskRoot `

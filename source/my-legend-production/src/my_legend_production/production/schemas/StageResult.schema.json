@@ -96,6 +96,11 @@
       "default": null,
       "title": "Error Code"
     },
+    "error_detail": {
+      "additionalProperties": true,
+      "title": "Error Detail",
+      "type": "object"
+    },
     "technical_quality": {
       "default": "not_checked",
       "enum": [

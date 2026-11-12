@@ -37,6 +37,9 @@ def capabilities():
             "outputs": (["script"] if "story" in enabled else []) + (["audio"] if {"story", "audio"} <= enabled else [])
                        + (["visual"] if {"story", "audio", "visual_plan", "visual_render", "integrate"} <= enabled else []),
             "h5_flow": readiness(),
+            "creation_suggestions": {"configured": bool(os.environ.get("MY_LEGEND_SUGGEST_MODEL_KEY")),
+                                     "max_calls": 1, "modes": ["viral_drama", "serialized"],
+                                     "durations": [90, 120, 150, 180]},
             "h5_delivery": {"configured": {'performance_import','performance_package'} <= enabled,
                             "mode": "saved_performance_import", "preview_versions": ['3.0','3.1','3.2']},
             "h5_directing": {"configured": {'performance_context','spine_direct','spine_compile','performance_package'} <= enabled,

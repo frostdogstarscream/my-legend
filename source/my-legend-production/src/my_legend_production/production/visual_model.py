@@ -9,10 +9,11 @@ from .repository import ProductionError
 
 
 class VisualModel:
-    def __init__(self, base_url, key, model, *, transport=None, max_tokens=12000, read_timeout=180, thinking=False):
+    def __init__(self, base_url, key, model, *, transport=None, max_tokens=12000, read_timeout=180, thinking=False, error_prefix="VISUAL_MODEL"):
         parsed = urlsplit(base_url)
         if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.query or parsed.fragment:
-            raise ProductionError("VISUAL_MODEL_URL_INVALID")
+            raise ProductionError(f"{error_prefix}_URL_INVALID")
+        self.error_prefix = error_prefix
         self.model = model
         self.is_opencode_go = base_url.rstrip('/') == 'https://opencode.ai/inference/go/openai/v1'
         self.max_tokens, self.read_timeout, self.thinking = max_tokens, read_timeout, thinking
@@ -25,6 +26,9 @@ class VisualModel:
     def set_session(self, session_id):
         if self.is_opencode_go:
             self.client.headers['x-opencode-session'] = str(UUID(str(session_id)))
+
+    def close(self):
+        self.client.close()
 
     def complete(self, system, payload, schema, timeout):
         body = {"model": self.model, "messages": [{"role": "system", "content": system},
@@ -51,7 +55,7 @@ class VisualModel:
                                          "read_timeout_seconds": request_timeout.read},
                     "usage": {k: result.get("usage", {}).get(k) for k in ("prompt_tokens", "completion_tokens", "total_tokens")}}
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
-            error = ProductionError("VISUAL_MODEL_RESPONSE_UNCERTAIN")
+            error = ProductionError(f"{self.error_prefix}_RESPONSE_UNCERTAIN")
             # Keep bounded structured error fields, never the full response or credentials.
             error.diagnostic = {'exception_type': type(exc).__name__,
                                 'http_status': exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None}

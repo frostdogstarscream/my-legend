@@ -64,9 +64,20 @@ def plan_body(ctx):
         else:
             body["continuation_kind"] = "next_episode"
     else:
+        # One episode per flow. A series adds the next episode as a new flow and
+        # keeps its continuity through the serialized mode, not through a larger
+        # target_episodes value.
+        preferences = {
+            "genre": source.genre,
+            "story_mode": source.story_mode,
+            "target_episodes": 1,
+            "ending_preference": "cliffhanger" if source.story_mode == "serialized" else "closed",
+            "target_duration_sec": source.target_duration_seconds,
+        }
+        if source.style.strip():
+            preferences["tone_style"] = source.style.strip()
         body.update(intent="create", user_instruction=(("故事名称：" + source.title + "。") if source.title.strip() else "请根据故事内容拟定标题。") + "创作要求：" + source.idea,
-                    creation_preferences={"genre": source.genre, "story_mode": "general", "target_episodes": 1,
-                                          "target_duration_sec": source.target_duration_seconds, "ending_preference": "closed"},
+                    creation_preferences=preferences,
                     characters={"selected_character_ids": source.character_ids, "role_bindings": [
                         {"character_id": cid, "role_id": cid, "performer_id": "performer-" + cid} for cid in source.character_ids]})
     if source.target_duration_seconds is None:
