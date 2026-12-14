@@ -611,8 +611,11 @@
           "type": "object"
         },
         "policy_version": {
-          "const": "stable-role/1",
-          "default": "stable-role/1",
+          "default": "stable-role/2",
+          "enum": [
+            "stable-role/1",
+            "stable-role/2"
+          ],
           "title": "Policy Version",
           "type": "string"
         }

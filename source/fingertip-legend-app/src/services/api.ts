@@ -10,6 +10,7 @@ import { createHttpClient, type Transport } from './http'
 import { mockGateway } from './mock'
 import { getStory, getDemoTask, startDemoTask, saveStory } from './story-repository'
 import type { IndependentJob, IndependentRequest, ProductionCapabilities, PlaybackView, RemakeAudioInput } from '../types/production'
+import type { InteractiveEpisode } from '../types/interactive'
 
 function unauthorized() {
   clearSession()
@@ -32,6 +33,7 @@ export const api = {
   creationDraft:(id:string):Promise<CreationDraft>=>request(`/creation-drafts/${encodeURIComponent(id)}`),
   createCreationDraft:(body:CreationPayload&{idempotency_key:string;legacy_story_id?:string}):Promise<CreationDraft>=>request('/creation-drafts','POST',{...body}),
   creationSuggestion:(body:{idea:string;genre:string;story_mode?:"viral_drama"|"serialized";style?:string;target_duration_seconds?:number;character_names:string[]}):Promise<CreationSuggestion>=>request('/creation-suggestions','POST',{...body}),
+  interactiveEpisode:(flowId:string):Promise<InteractiveEpisode>=>request(`/interactive/episodes/${encodeURIComponent(flowId)}`),
   updateCreationDraft:(id:string,body:CreationPayload&{expected_revision:number}):Promise<CreationDraft>=>request(`/creation-drafts/${encodeURIComponent(id)}`,'POST',{...body}),
   createFlow:(input:FlowInput):Promise<ProductionFlow>=>request('/production-flows','POST',{...input}),
   flow:(id:string):Promise<ProductionFlow>=>request(`/production-flows/${encodeURIComponent(id)}`),

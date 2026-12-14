@@ -93,7 +93,7 @@ class Budget(Contract):
 class VoicePolicy(Contract):
     mode: Literal["configured", "catalog_policy"] = "catalog_policy"
     bindings: dict[str, str] = Field(default_factory=dict)
-    policy_version: Literal["stable-role/1"] = "stable-role/1"
+    policy_version: Literal["stable-role/1", "stable-role/2"] = "stable-role/2"
 
     @model_validator(mode="after")
     def explicit_bindings(self):

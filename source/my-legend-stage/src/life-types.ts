@@ -52,7 +52,7 @@ export interface LifePreview extends Omit<StagePreview,'schema_version'|'stage'|
   dialogue?:import('./performance-tracks').DirectionTrack;
   scene?:import('./scene-types').SceneRef;
   furniture_track?:import('./scene-types').FurnitureTrack;
-  roles:{role_id:string;name:string}[]; diagnostics:LifeDiagnostic[];
+  roles:{role_id:string;name:string;role_kind?:'lead'|'support'|'narrator'|'offstage'}[]; diagnostics:LifeDiagnostic[];
 }
 export interface ActorState {
   instance_id:string; position:number[]; facing:1|-1; visible:boolean; outfit_id:string|null;

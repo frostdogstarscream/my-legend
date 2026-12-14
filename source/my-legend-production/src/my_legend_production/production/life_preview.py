@@ -79,7 +79,15 @@ def context(job, body, store, catalog):
                 'audio_sha256': base['audio']['artifact']['sha256'], 'timeline_sha256': base['timeline']['artifact']['sha256'],
                 'catalog_sha256': catalog['catalog_sha256'], 'sample_rate': base['stage']['sample_rate'],
                 'total_frames': base['stage']['total_frames'], 'subtitles': base['stage']['cues'], 'roles': roles}
-    return base, delivery, timeline, lines, expected, [{'role_id': r, 'name': names.get(r, r)} for r in roles]
+    from .role_kinds import classify_roles
+    counts = {}
+    for line in lines.values():
+        if line['kind'] == 'dialogue' and line.get('speaker_role_id'):
+            counts[line['speaker_role_id']] = counts.get(line['speaker_role_id'], 0) + 1
+    kinds = classify_roles(roles, {a['role_id'] for a in base['stage']['actors']},
+                           {c['role_id'] for c in delivery.get('fictional_voice_roles', [])}, counts)
+    return base, delivery, timeline, lines, expected, [
+        {'role_id': r, 'name': names.get(r, r), 'role_kind': kinds.get(r, 'support')} for r in roles]
 
 
 def make_actors(base, catalog, initial_outfits):

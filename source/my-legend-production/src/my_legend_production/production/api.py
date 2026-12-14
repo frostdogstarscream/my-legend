@@ -134,4 +134,6 @@ def register_production_routes(app, repository, artifacts: ArtifactStore, owner,
     from .flows import FlowService
     from .works import register_creation_routes
     register_creation_routes(router,FlowService(repository,artifacts,reconciler),owner,translate,legacy_stories)
+    from .interactive import register_interactive_routes
+    register_interactive_routes(router,repository,owner,translate)
     app.include_router(router)

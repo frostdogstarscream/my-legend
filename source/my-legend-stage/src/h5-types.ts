@@ -9,7 +9,7 @@ export interface SceneSegment extends SceneBinding {title:string;location:string
 export interface H5Context {
   schema_version:'h5_story_context/1';profile:'life_v2';job_id:string;title:string;source_version_id:string;catalog_sha256:string;
   audio:LifePreview['audio'];timeline:LifePreview['timeline'];script:LifePreview['script'];sample_rate:number;total_frames:number;
-  roles:{role_id:string;name:string}[];scenes:SourceScene[];diagnostics:{code:string;message:string;scene_id?:string}[];max_visual_actors:3;
+  roles:{role_id:string;name:string;role_kind?:'lead'|'support'|'narrator'|'offstage'}[];scenes:SourceScene[];diagnostics:{code:string;message:string;scene_id?:string}[];max_visual_actors:3;
   scene_catalog_sha256?:string;
 }
 export interface CoverageItem {

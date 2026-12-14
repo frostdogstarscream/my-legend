@@ -89,6 +89,18 @@ class ProductionWorker:
             self.repository.finish(stage, result)
         except ProductionError as exc:
             if exc.code != "LEASE_LOST":
+                detail = getattr(exc, "detail", {}) or {}
+                attempts = int(stage.get("attempts") or 0)
+                # 429 and 5xx mean the provider did not process the request. Timeouts
+                # stay manual because the provider may have completed the work.
+                if detail.get("code") in ("RATE_LIMITED", "PROVIDER_UNAVAILABLE") and attempts < 2:
+                    try:
+                        self.repository.retry_stage(stage, 5 if attempts < 1 else 20)
+                        return True
+                    except ProductionError as nested:
+                        if nested.code != "LEASE_LOST":
+                            raise
+                        return False
                 status = "needs_input" if exc.code in ("EXTERNAL_RESULT_UNKNOWN", "MODULE_NOT_CONFIGURED") else "failed"
                 try:
                     self.repository.finish(stage, StageResult(status=status, checkpoint=stage["checkpoint"], error_code=exc.code, error_detail=exc.detail))

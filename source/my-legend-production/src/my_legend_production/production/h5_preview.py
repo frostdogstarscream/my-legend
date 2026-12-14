@@ -67,7 +67,7 @@ def source_context(job, store, catalog):
     base,delivery,timeline,lines,expected,roles=context(job,SimpleNamespace(bindings={}),store,catalog)
     by_role={r['role_id']:r for r in roles}
     for c in delivery.get('character_snapshot',[]):
-        by_role.setdefault(c['role_id'],dict(role_id=c['role_id'],name=c.get('canon',{}).get('name',c['role_id'])))
+        by_role.setdefault(c['role_id'],dict(role_id=c['role_id'],name=c.get('canon',{}).get('name',c['role_id']),role_kind='offstage'))
     return base,delivery,timeline,lines,expected,list(by_role.values())
 
 

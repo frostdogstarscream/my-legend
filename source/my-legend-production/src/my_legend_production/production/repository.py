@@ -45,6 +45,7 @@ class ProductionRepository:
             db.execute((Path(__file__).parent / "migrations/005_auto_title.sql").read_text(encoding="utf-8"))
             db.execute((Path(__file__).parent / "migrations/006_flow_recovery.sql").read_text(encoding="utf-8"))
             db.execute((Path(__file__).parent / "migrations/007_error_detail.sql").read_text(encoding="utf-8"))
+            db.execute((Path(__file__).parent / "migrations/008_interactive.sql").read_text(encoding="utf-8"))
 
     @staticmethod
     def event(db, job_id, kind, details):
@@ -304,6 +305,19 @@ class ProductionRepository:
             db.execute("UPDATE stages SET status='cancelled',lease_token=NULL,lease_until=NULL WHERE job_id=%s AND status='running' AND lease_until<now()",(job_id,))
             db.execute("UPDATE jobs SET status='cancelled' WHERE id=%s AND NOT EXISTS(SELECT 1 FROM stages WHERE job_id=%s AND status='running')",(job_id,job_id))
             self.event(db, job_id, "cancel_requested", {})
+
+    def retry_stage(self, stage, backoff_seconds=5):
+        """Requeue a retryable provider failure without losing the attempt history."""
+        with self.transaction() as db:
+            db.execute("SELECT 1 FROM jobs WHERE id=%s FOR UPDATE", (stage["job_id"],))
+            self.fence(db, stage)
+            db.execute("""UPDATE stages SET status='queued',error_code=NULL,error_detail='{}'::jsonb,
+                lease_token=NULL,lease_owner=NULL,lease_until=NULL,
+                available_at=now()+%s*interval '1 second' WHERE job_id=%s AND name=%s""",
+                (max(1, int(backoff_seconds)), stage["job_id"], stage["name"]))
+            self.event(db, stage["job_id"], "stage_retry",
+                       {"stage": stage["name"], "backoff_seconds": int(backoff_seconds),
+                        "attempt": int(stage.get("attempts") or 0) + 1})
 
     def record_error_detail(self, job_id, owner_id, detail):
         """Persist a public provider cause discovered by a read-only query."""

@@ -3,6 +3,8 @@ import {computed,nextTick,onMounted,onBeforeUnmount,ref} from 'vue'
 import {api} from '../services/api'
 import {goPage} from '../utils/navigation'
 import {requestKey} from '../utils/production'
+import type {InteractiveChoice,InteractiveEpisode,InteractiveOption} from '../types/interactive'
+import {choicesToReset,nextChoice} from '../utils/interactive-playback'
 import HtmlInput from './HtmlInput.vue'
 import HtmlButton from './HtmlButton.vue'
 import HtmlLabel from './HtmlLabel.vue'
@@ -52,12 +54,31 @@ const actionLabels:Record<string,string>={idle:'待机',walk:'行走',sit:'坐�
 const faceLabels:Record<string,string>={native:'原生表情',open:'睁眼',closed:'闭眼',talk:'张嘴静态表情',smile:'微笑眯眼',squint:'挤眼',surprised:'惊讶（空心圆眼）'}
 const activeLine=computed(()=>preview.value?.stage.subtitles.filter(c=>c.start_frame<=time.value*preview.value!.stage.sample_rate&&time.value*preview.value!.stage.sample_rate<c.end_frame)||[])
 const muted=ref(false),showSubtitles=ref(true),autoNext=ref(true)
+const interactive=ref<InteractiveEpisode|null>(null),pendingChoice=ref<InteractiveChoice|null>(null)
+const resolvedChoices=new Set<string>()
+const interactiveLabel=computed(()=>interactive.value?.episode.series_title||'互动演示')
 let stopAt:number|undefined
-const playbackRoles=computed(()=>roles.value.map(r=>{const actor=preview.value?.stage.actors.find(a=>a.role_id===r.role_id);return {id:r.role_id,name:r.name,offstage:!actor,portrait:actor?thumbs.value[actor.initial_outfit_id||'']||thumbs.value[actor.actor_id]:undefined}}))
+const playbackRoles=computed(()=>roles.value.map(r=>{const actor=preview.value?.stage.actors.find(a=>a.role_id===r.role_id);const kind=r.role_kind||(actor?'support':'offstage');return {id:r.role_id,name:r.name,offstage:kind==='offstage',portrait:actor?thumbs.value[actor.initial_outfit_id||'']||thumbs.value[actor.actor_id]:undefined}}).filter(r=>!r.offstage))
 function selectRole(id:string){const cue=preview.value?.stage.subtitles.find(c=>c.role_id===id);if(cue&&preview.value)seek(cue.start_frame/preview.value.stage.sample_rate)}
 function stepCue(direction:number){if(!preview.value)return;const cue=adjacentCue(preview.value.stage.subtitles,time.value*preview.value.stage.sample_rate,direction);if(cue)seek(cue.start_frame/preview.value.stage.sample_rate)}
 function armSentence(){stopAt=!autoNext.value&&preview.value?sentenceEnd(preview.value.stage.subtitles,time.value*preview.value.stage.sample_rate):undefined}
 function toggleAutoNext(){autoNext.value=!autoNext.value;armSentence()}
+async function loadInteractive(){if(!props.deliveryId||!playOnly.value||!flowId)return;try{interactive.value=await api.interactiveEpisode(flowId)}catch{interactive.value=null}}
+function resetChoicesAfter(seconds:number){if(!interactive.value||!preview.value)return;const frame=seconds*preview.value.stage.sample_rate;for(const id of choicesToReset(interactive.value.choices,frame))resolvedChoices.delete(id)}
+function checkChoice(){
+ if(!playing.value||pendingChoice.value||!interactive.value||!preview.value)return
+ const frame=time.value*preview.value.stage.sample_rate
+ const next=nextChoice(interactive.value.choices,resolvedChoices,frame,preview.value.stage.sample_rate*4)
+ if(next){pendingChoice.value=next;pause()}
+}
+function chooseOption(option:InteractiveOption){
+ const choice=pendingChoice.value;if(!choice)return
+ resolvedChoices.add(choice.id);pendingChoice.value=null
+ if(option.target_flow_id&&option.target_flow_id!==sourceId.value){pause();goPage('performance',{profile:'life_v2',deliveryId:option.target_flow_id,flowId:option.target_flow_id,view:'play'});return}
+ if(typeof option.target_frame==='number'&&preview.value)seek(option.target_frame/preview.value.stage.sample_rate)
+ if(option.ending)notice.value='已进入结局片段。'
+ void toggle()
+}
 function toggleMute(){muted.value=!muted.value;if(audio)audio.muted=muted.value}
 function syncAudioTime(){if(!audio)return;const next=audio.currentTime;if(stopAt!==undefined&&preview.value&&next>=stopAt/preview.value.stage.sample_rate){const end=stopAt/preview.value.stage.sample_rate;pause();seek(end);return}time.value=next;draw()}
 const activeRoom=computed(()=>{if(!preview.value)return '';const {segment}=evaluatePerformance(preview.value,time.value*preview.value.stage.sample_rate);return roomFor(segment)?.display_name||segment.title})
@@ -69,9 +90,9 @@ function expressionLabel(c:ExpressionCue|CommanderExpression){return 'channel' i
 function rememberPosition(){if(!props.deliveryId||!preview.value)return;try{localStorage.setItem('h5-position:'+props.deliveryId,JSON.stringify({preview:preview.value.preview_sha256,time:time.value,speed:speed.value}))}catch{}}
 function pause(){playing.value=false;audio?.pause();rememberPosition()}
 function draw(){if(!stage||!preview.value||!ready.value)return;try{const sample=evaluatePerformance(preview.value,time.value*preview.value.stage.sample_rate);stage.setScene(sceneKey(sample.segment.scene));stage.render(sample.state);lastDraw=performance.now()}catch(e){pause();ready.value=false;error.value=String(e)}}
-function seek(value:number){time.value=Math.max(0,Math.min(duration.value,value));if(audio)audio.currentTime=time.value;armSentence();draw();rememberPosition()}
+function seek(value:number){time.value=Math.max(0,Math.min(duration.value,value));resetChoicesAfter(time.value);if(audio)audio.currentTime=time.value;armSentence();draw();rememberPosition()}
 async function toggle(){if(playing.value){pause();return}if(!ready.value||!audio)return;if(time.value>=duration.value)seek(0);armSentence();try{await audio.play()}catch(e){error.value='播放未开始，请再次点击播放：'+String(e)}}
-function tick(){if(disposed)return;if(playing.value&&audio)syncAudioTime();animation=requestAnimationFrame(tick)}
+function tick(){if(disposed)return;if(playing.value&&audio)syncAudioTime();checkChoice();animation=requestAnimationFrame(tick)}
 function setSpeed(){if(audio)audio.playbackRate=speed.value;rememberPosition()}
 function roleName(iid:string){return (draft.value?.actors||chosenActors.value).find(a=>a.instance_id===iid)?.name||iid}
 function chooseActor(id:string){if(!selectedRole.value||selected.value[selectedRole.value]===id)return;selected.value[selectedRole.value]=id;outfits.value[selectedRole.value]=catalog.value!.actors.find(a=>a.actor_id===id)!.default_outfit_id!;resetSceneActors();mark()}
@@ -98,7 +119,7 @@ async function apply(value:Performance){
   catalog.value=nextCatalog;preview.value=value;draft.value=copy(value.stage);sceneBindings.value=copy(value.scene_bindings);decisions.value=copy(value.coverage_decisions);expressions.value=copy(value.expression_track);dialogue.value=value.dialogue_enabled
   mouthEnabled.value=value.schema_version!=='spine_stage_preview/3.0'?copy(value.mouth_enabled):{};furniture.value=value.schema_version!=='spine_stage_preview/3.0'?copy(value.furniture_track.cues):[];upgradedFrom.value=value.schema_version!=='spine_stage_preview/3.0'?value.upgraded_from||null:null
   selected.value=Object.fromEntries(value.stage.actors.map(a=>[a.role_id,a.actor_id]));outfits.value=Object.fromEntries(value.stage.actors.map(a=>[a.role_id,a.initial_outfit_id!]))
-  ready.value=true;dirty.value=false;saveHistory(value);void loadThumbs();notice.value='舞台已准备好。'
+  ready.value=true;dirty.value=false;saveHistory(value);void loadThumbs();void loadInteractive();notice.value='舞台已准备好。'
   // Cleanup of an already-detached renderer must never tear down its replacement.
   try{previous?.destroy()}catch(e){console.warn('旧舞台资源清理未完成',e)}
  }catch(e){candidate.destroy();throw e}
@@ -237,7 +258,7 @@ defineExpose({pause})
 
 <template>
  <div class="h5-story" :class="{'play-only':playOnly}">
-  <StoryPlaybackShell v-if="playOnly" :title="displayTitle||context?.title||''" :room="activeRoom" :roles="playbackRoles" :speaker="activeLine[0]?.speaker||''" :role-id="activeLine[0]?.role_id||null" :text="activeLine.map(c=>c.text).join(' ')" :time="time" :duration="duration" :playing="playing" :ready="ready" :loading="loading" :error="error" :speed="speed" :muted="muted" :subtitles="showSubtitles" :auto-next="autoNext" @toggle="toggle" @seek="seek" @step="stepCue" @role="selectRole" @speed="speed=$event;setSpeed()" @mute="toggleMute" @subtitles="showSubtitles=!showSubtitles" @auto-next="toggleAutoNext" @work="returnToFlow" @edit="changeView"><template #stage><div ref="host" class="stage-host"></div></template></StoryPlaybackShell>
+  <StoryPlaybackShell v-if="playOnly" :title="displayTitle||context?.title||''" :room="activeRoom" :roles="playbackRoles" :speaker="activeLine[0]?.speaker||''" :role-id="activeLine[0]?.role_id||null" :text="activeLine.map(c=>c.text).join(' ')" :time="time" :duration="duration" :playing="playing" :ready="ready" :loading="loading" :error="error" :speed="speed" :muted="muted" :subtitles="showSubtitles" :auto-next="autoNext" @toggle="toggle" @seek="seek" @step="stepCue" @role="selectRole" @speed="speed=$event;setSpeed()" @mute="toggleMute" @subtitles="showSubtitles=!showSubtitles" @auto-next="toggleAutoNext" @work="returnToFlow" @edit="changeView"><template #stage><div ref="host" class="stage-host"></div><div v-if="pendingChoice" class="choice-overlay"><p class="choice-kicker">互动剧情 · {{interactiveLabel}}</p><h3>{{pendingChoice.prompt}}</h3><button v-for="option in pendingChoice.options" :key="option.id" type="button" class="choice-option" @click="chooseOption(option)">{{option.label}}</button></div></template></StoryPlaybackShell>
   <template v-if="!playOnly">
   <div v-if="flowId||parentDelivery" class="flow-nav"><HtmlButton @click="returnToFlow">返回作品</HtmlButton><HtmlButton @click="changeView">返回播放</HtmlButton></div>
   <header class="story-header"><div><small>我的传说 · 编辑舞台</small><h1>{{displayTitle||context?.title||'编辑舞台'}}</h1><p>{{directingMode?'确认人物和服装，让 AI 完成其余视觉编排。':'查看、播放和编辑已有配音的剧情演绎。'}}</p></div></header>
@@ -299,5 +320,10 @@ defineExpose({pause})
 .flow-nav{display:flex;justify-content:space-between;max-width:1500px;margin:0 auto 12px;gap:12px}
 .h5-story.play-only{padding:0;background:#2d211b}
 .play-only .workspace{display:block;max-width:1100px}.play-only .config-panel,.play-only .scenes-panel,.play-only .review-panel,.play-only>.notice,.play-only .theatre-panel>.hint,.play-only .theatre-panel>.buttons,.play-only .theatre-panel>.history{display:none}.play-only .theatre-panel{position:static}.play-only .story-header{max-width:1100px}
+.choice-overlay{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:32px 24px;background:rgba(28,18,12,.82);backdrop-filter:blur(6px);color:#fff8ee;text-align:left}
+.choice-kicker{margin:0;font-size:12px;letter-spacing:2px;color:#f2c89c}
+.choice-overlay h3{margin:0 0 6px;font-size:22px;line-height:1.5;font-weight:600}
+.choice-option{appearance:none;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff8ee;border-radius:12px;padding:14px 18px;font:inherit;font-size:16px;text-align:left;cursor:pointer}
+.choice-option:hover{background:rgba(255,255,255,.18)}
 </style>
 

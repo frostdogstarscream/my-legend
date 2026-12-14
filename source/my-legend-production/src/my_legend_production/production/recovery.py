@@ -24,6 +24,9 @@ def flow_recovery(row, jobs, calls, query=None):
                    '已查询，仍未能确认这次制作的结果' if query else '这次制作还没有返回结果')
         return result('unknown', message, (['reconcile'] if queryable else []) + ['remake'])
     if status == 'cancelled':return result('cancelled', '制作已取消，已完成的内容仍然保留', ['remake'])
+    detail = next((j.get('error_detail') for j in jobs.values() if j.get('error_detail')), {})
+    if status in ('failed', 'needs_input') and detail.get('retryable'):
+        return result('resumable', '这次失败可以重试，已完成的内容会保留', ['retry', 'remake'])
     failed_story = [c for c in calls if c.get('stage_name') == 'story' and
                     c.get('stage_status') in ('failed', 'needs_input') and
                     (c.get('checkpoint') or {}).get('phase') in ('planning', 'writing') and

@@ -7,6 +7,11 @@ import wave
 
 from ..performance_production import VOICES, validate_voices
 from ..worker import save
+
+# Voices verified in the catalog. Gender pools stay small but no longer collapse
+# every wardrobe role onto a single voice.
+FEMALE_VOICES = ("longwan_v3.1", "wenhuaiqing_v3.1", "longyuan_v3.1")
+MALE_VOICES = ("longanyang_v3.1", "anmingyuan_v3.1")
 from .contracts import ArtifactRef, StageResult
 from .repository import ProductionError
 from .timeline import read_timeline, timeline_source_rows
@@ -24,21 +29,53 @@ def sound_library_configuration(job_root,production_root,owner_id):
     return {'root':str(Path(production_root)/'sound-library'/scope),'scope':scope,'allow_unreviewed':True}
 
 
+def _dialogue_roles(delivery):
+    """Return dialogue role ids in first-appearance order, plus narrator ids."""
+    roles, narrators = [], []
+    for ep in delivery["episodes"]:
+        for scene in ep["scenes"]:
+            for line in scene["utterances"]:
+                if line["kind"] == "dialogue" and line["speaker_role_id"] not in roles:
+                    roles.append(line["speaker_role_id"])
+                elif line["kind"] == "narration" and line["narrator_id"] not in narrators:
+                    narrators.append(line["narrator_id"])
+    return roles, narrators
+
+
+def _distribute(role_ids, pool, used=None):
+    """Stable hash start plus linear probing: different roles get different voices while available."""
+    used = set() if used is None else used
+    bindings = {}
+    for role_id in role_ids:
+        start = int(sha256(role_id.encode()).hexdigest(), 16) % len(pool)
+        voice = next((pool[(start + offset) % len(pool)] for offset in range(len(pool))
+                      if pool[(start + offset) % len(pool)] not in used), pool[start])
+        bindings[role_id] = voice
+        used.add(voice)
+    return bindings
+
+
 def select_voices(delivery, policy):
     if policy.mode == "configured":
         bindings = policy.bindings
     else:
         # Identity hashing is stable across cast order and scenes; no sample-specific names.
         pool = [v["id"] for v in VOICES if v["id"] != "longsanshu_v3.1"]
-        bindings = {}
-        for ep in delivery["episodes"]:
-            for scene in ep["scenes"]:
-                for line in scene["utterances"]:
-                    if line["kind"] == "dialogue":
-                        rid = line["speaker_role_id"]
-                        bindings[rid] = ('longwan_v3.1' if rid.endswith('-female') else 'longanyang_v3.1') if rid.startswith('wardrobe-') else pool[int(sha256(rid.encode()).hexdigest(), 16) % len(pool)]
-                    elif line["kind"] == "narration":
-                        bindings[line["narrator_id"]] = "longsanshu_v3.1"
+        roles, narrators = _dialogue_roles(delivery)
+        if getattr(policy, "policy_version", "stable-role/1") == "stable-role/2":
+            # v1 collapsed every wardrobe role onto one voice per gender. Distribute
+            # across the whole gender pool so different characters sound different.
+            bindings = {}
+            used = set()
+            bindings.update(_distribute([r for r in roles if r.endswith("-female")], FEMALE_VOICES, used))
+            bindings.update(_distribute([r for r in roles if r.endswith("-male")], MALE_VOICES, used))
+            bindings.update(_distribute([r for r in roles if r not in bindings], pool, used))
+        else:
+            bindings = {}
+            for rid in roles:
+                bindings[rid] = ('longwan_v3.1' if rid.endswith('-female') else 'longanyang_v3.1') if rid.startswith('wardrobe-') else pool[int(sha256(rid.encode()).hexdigest(), 16) % len(pool)]
+        for narrator in narrators:
+            bindings[narrator] = "longsanshu_v3.1"
     validate_voices(delivery, bindings)
     return bindings
 
